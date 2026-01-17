@@ -65,6 +65,7 @@ class GradablePaperQAEnvironment(PaperQAEnvironment, Generic[TEvaluation]):
         sources: str | list[str] | None = None,
         rewards: Mapping[str, float] = DEFAULT_REWARD_MAPPING,
         evaluation_callback: Callable[[TEvaluation], Awaitable] | None = None,
+        llm_eval_config: dict[str, Any] | None = None,
         **env_kwargs,
     ):
         super().__init__(
@@ -83,6 +84,7 @@ class GradablePaperQAEnvironment(PaperQAEnvironment, Generic[TEvaluation]):
         )
         self._evaluation_callback = evaluation_callback
         self._rewards = rewards
+        self._llm_eval_config = llm_eval_config
 
     async def validate_sources(
         self, manifest_or_index: dict[str, dict[str, Any]] | SearchIndex | None = None
@@ -137,7 +139,7 @@ class GradablePaperQAEnvironment(PaperQAEnvironment, Generic[TEvaluation]):
         #   removes it from the learnable pool. This is the only safe default behavior.
         evaluation, self.state.session.graded_answer = await cast(
             "MultipleChoiceQuestion", self._query
-        ).grade(self.state.session.answer)
+        ).grade(self.state.session.answer, llm_eval_config=self._llm_eval_config)
         return evaluation  # type: ignore[return-value]
 
     async def step(

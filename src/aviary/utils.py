@@ -161,13 +161,17 @@ def is_coroutine_callable(obj) -> bool:
 
 
 async def run_prompt(
-    prompt: str, model: str = DEFAULT_EVAL_MODEL_NAME, temperature: float | None = None
+    prompt: str,
+    model: str = DEFAULT_EVAL_MODEL_NAME,
+    temperature: float | None = None,
+    **litellm_kwargs,
 ) -> str:
     try:
         response = await acompletion(
             model=model,
             temperature=temperature,
             messages=[{"content": prompt, "role": "user"}],
+            **litellm_kwargs,
         )
     except TypeError:
         raise ImportError(
@@ -232,13 +236,32 @@ async def extract_answer(
     options: Sequence[str],
     llm_eval_config: dict[str, Any] | None = None,
 ) -> str | None:
-    """Extract the answer matching a proposal from a list of options using an LLM."""
+    """Extract the answer matching a proposal from a list of options using an LLM.
+
+    Args:
+        proposed_answer: The answer to extract from.
+        options: The options to match against.
+        llm_eval_config: Optional config dict with keys:
+            - "model": LLM model name (default: gpt-4o-mini)
+            - "temperature": Temperature for LLM (default: 0)
+            - "prompt": Prompt template (default: LLM_EXTRACT_CONFIG["prompt"])
+            - "api_base": Optional API base URL for custom endpoints
+            - "api_key": Optional API key for custom endpoints
+            - "extra_headers": Optional extra headers for custom endpoints
+    """
     for option in options:
         if proposed_answer.strip().casefold() == option.strip().casefold():
             return option
 
     default_config = LLM_EXTRACT_CONFIG
     config = llm_eval_config or default_config
+
+    # Extract litellm-specific kwargs (api_base, api_key, extra_headers, etc.)
+    litellm_kwargs = {
+        k: v for k, v in config.items()
+        if k not in {"model", "temperature", "prompt", "max_score"}
+    }
+
     response_msg = await run_prompt(
         prompt=config.get("prompt", default_config["prompt"]).format(
             options="\n".join(options),
@@ -246,6 +269,7 @@ async def extract_answer(
         ),
         model=config.get("model", default_config["model"]),
         temperature=config.get("temperature", default_config["temperature"]),
+        **litellm_kwargs,
     )
     answer = response_msg.strip().casefold()  # noqa: FURB184
     for option in options:
